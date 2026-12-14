@@ -45,7 +45,7 @@ td textarea{min-height:70px;border:0;background:transparent;padding:2px;font-siz
 <body>
 <main>
 <h1>Copy Studio</h1>
-<p class="sub">Lee tu brief y devuelve los copies que solicita, con el tono y la estructura de una parrilla anterior.</p>
+<p class="sub">Lee tu brief y devuelve los copies que solicita, con el tono y la estructura de una parrilla anterior. El brief no se modifica.</p>
 
 <div class="warn" id="gate" hidden>
 <b>Esta herramienta está protegida.</b>
@@ -65,11 +65,15 @@ td textarea{min-height:70px;border:0;background:transparent;padding:2px;font-siz
 </section>
 
 <section class="card off" id="s3">
-<div class="hd"><span class="n">2</span><h2>Reglas y consideraciones</h2></div>
-<p class="hint">Las consideraciones del brief se leen solas de la columna correspondiente. Agrega aquí reglas de marca o legales (pega o sube .docx, .txt, .md).</p>
+<div class="hd"><span class="n">2</span><h2>Estilo, reglas y consideraciones</h2></div>
+<p class="hint">Aunque la referencia no tenga el mismo formato que el brief, se usa como inspiración. La herramienta analiza tono, redacción y estructura, e intuye reglas; tú puedes revisarlas y corregirlas.</p>
+<div class="row" style="margin-top:0"><button class="p" id="bs">Analizar estilo de la referencia</button></div>
+<div class="msg" id="ms"></div>
+<label class="f">Guía de estilo y reglas inferidas (editable; si la dejas vacía se genera sola al redactar)</label>
+<textarea id="style" style="min-height:200px"></textarea>
 <label class="f">Consideraciones del brief (editable)</label>
-<textarea id="consid" style="min-height:110px"></textarea>
-<label class="f">Reglas de redacción adicionales (opcional)</label>
+<textarea id="consid" style="min-height:90px"></textarea>
+<label class="f">Reglas adicionales (opcional; tienen prioridad)</label>
 <textarea id="rules" placeholder="Ej. No usar signos de exclamación dobles. Escribir siempre 'Préstamo Elektra'."></textarea>
 <div class="row"><label class="file">Subir reglas<input type="file" id="fr" accept=".docx,.txt,.md"></label></div>
 </section>
@@ -119,25 +123,59 @@ function dataRows(ws,h){
 }
 
 // Compara brief y referencia: las columnas llenas en la referencia y vacías en el brief son las que hay que redactar
+const jac=(a,b)=>{const A=new Set(a),B=new Set(b);let i=0;A.forEach(x=>{if(B.has(x))i++});return i/((A.size+B.size-i)||1)};
+function refTables(ref){
+  return ref.wb.SheetNames.map(name=>{
+    const ws=ref.wb.Sheets[name],h=findHeader(ws);
+    return{name,ws,h,rows:h?dataRows(ws,h):[]};
+  }).filter(t=>t.h&&t.rows.length);
+}
+function legendOf(t){
+  const d=dims(t.ws),parts=[];
+  for(let r=d.r1;r<t.h.r;r++)for(let c=0;c<=d.c2;c++){const x=cellText(t.ws,XLSX.utils.encode_col(c)+(r+1));if(x)parts.push(clip(x,120))}
+  return parts.join(' | ').slice(0,1200);
+}
+function bestRef(rt){
+  let best=null,bs=-1;
+  rt.forEach(t=>{const sc=t.rows.reduce((a,r)=>a+Math.max(0,...Object.values(r.cells).map(v=>v.length)),0)/t.rows.length;if(sc>bs){bs=sc;best=t}});
+  return best;
+}
+const COPYH=/copy|t[ií]tulo|mensaje|texto|legal|cta|push|asunto|caption|headline|body|subject|descripci|contenido|redacci/i;
+const NOTCOPY=/fecha|d[ií]a|semana|hora|sku|\bid\b|segmento|audiencia|categor|oferta|producto|canal|material|precio|url|link|liga|nota|observ|estatus|status/i;
+function guessTargets(sh){
+  return sh.cands.filter(L=>{
+    const h=sh.cols[L],empty=sh.rb.filter(r=>!r.cells[L]).length;
+    return empty>0&&(COPYH.test(h)||(empty/sh.rb.length>=0.5&&!NOTCOPY.test(h)));
+  });
+}
+// Empareja cada hoja del brief con la hoja de referencia más parecida; si no hay, usa toda la referencia como inspiración
 function analyze(brief,ref){
-  const sheets=[];
+  const rt=refTables(ref),sheets=[];sheets.rt=rt;
   for(const name of brief.wb.SheetNames){
-    const wsB=brief.wb.Sheets[name],wsR=ref.wb.Sheets[name];
-    const sh={name,msg:'',cands:[],sel:new Set(),rb:[],rr:[],cols:{}};
+    const wsB=brief.wb.Sheets[name];
+    const sh={name,msg:'',cands:[],sel:new Set(),rb:[],rr:[],cols:{},rt,match:null,how:''};
     sheets.push(sh);
-    if(!wsR){sh.msg='No existe una hoja con este nombre en la referencia.';continue}
-    const hb=findHeader(wsB),hr=findHeader(wsR);
-    if(!hb||!hr){sh.msg='No se detectó una tabla con encabezados.';continue}
-    sh.rb=dataRows(wsB,hb);sh.rr=dataRows(wsR,hr);sh.cols=hb.cols;sh.hdrRow=hb.r+1;
-    sh.rmap={};for(const L in hr.cols)if(!sh.rmap[hr.cols[L]])sh.rmap[hr.cols[L]]=L;
-    if(!sh.rb.length||!sh.rr.length){sh.msg='La hoja no tiene filas de datos.';continue}
-    for(const L in hb.cols){
-      const h=hb.cols[L],LR=sh.rmap[h];
-      if(!LR||EXCL.test(h)||/consideraciones/i.test(h))continue;
-      const fb=sh.rb.filter(r=>r.cells[L]).length/sh.rb.length;
-      const fr=sh.rr.filter(r=>r.cells[LR]).length/sh.rr.length;
-      if(fr>=0.5){sh.cands.push(L);if(fr-fb>=0.3)sh.sel.add(L)}
+    const hb=findHeader(wsB);
+    if(!hb){sh.msg='No se detectó una tabla con encabezados.';continue}
+    sh.rb=dataRows(wsB,hb);sh.cols=hb.cols;sh.hdrRow=hb.r+1;
+    if(!sh.rb.length){sh.msg='La hoja no tiene filas de datos.';continue}
+    sh.cands=Object.keys(hb.cols).filter(L=>!EXCL.test(hb.cols[L])&&!/consideraciones|sku/i.test(hb.cols[L]));
+    let m=rt.find(t=>t.name===name),how='mismo nombre';
+    if(!m){
+      let best=null,bs=0;const hbn=Object.values(hb.cols).map(x=>x.toLowerCase());
+      rt.forEach(t=>{const sc=jac(hbn,Object.values(t.h.cols).map(x=>x.toLowerCase()));if(sc>bs){bs=sc;best=t}});
+      if(best&&bs>=0.4){m=best;how='estructura similar, '+Math.round(bs*100)+'%'}
     }
+    sh.match=m||null;sh.how=m?how:'';sh.refBest=m||bestRef(rt);
+    if(m){
+      sh.rr=m.rows;sh.rmap={};for(const L in m.h.cols)if(!sh.rmap[m.h.cols[L]])sh.rmap[m.h.cols[L]]=L;
+      for(const L of sh.cands){
+        const LR=sh.rmap[hb.cols[L]];if(!LR)continue;
+        const fb=sh.rb.filter(r=>r.cells[L]).length/sh.rb.length,fr=sh.rr.filter(r=>r.cells[LR]).length/sh.rr.length;
+        if(fr>=0.5&&fr-fb>=0.3)sh.sel.add(L);
+      }
+    }
+    if(!sh.sel.size&&(!m||sh.how!=='mismo nombre'))guessTargets(sh).forEach(L=>sh.sel.add(L));
   }
   return sheets;
 }
@@ -161,7 +199,9 @@ function ctxCols(sh){
   return{consts,vars};
 }
 function examples(sh,vars,n=6){
+  if(!sh.match)return[];
   const sel=[...sh.sel],LR=L=>sh.rmap[sh.cols[L]];
+  if(!sel.length||sel.some(L=>!LR(L)))return[];
   const ok=sh.rr.filter(r=>sel.every(L=>r.cells[LR(L)]));
   const step=Math.max(1,Math.floor(ok.length/n)),pick=[];
   for(let i=0;i<ok.length&&pick.length<n;i+=step)pick.push(ok[i]);
@@ -169,6 +209,46 @@ function examples(sh,vars,n=6){
     entrada:Object.fromEntries(vars.filter(L=>LR(L)).map(L=>[sh.cols[L],clip(r.cells[LR(L)]||'')])),
     salida:Object.fromEntries(sel.map(L=>[sh.cols[L],r.cells[LR(L)]]))
   }));
+}
+// Cuando la referencia no coincide 1:1, se le muestran registros de varias hojas como inspiración
+function refExamples(sh){
+  const order=[sh.refBest,...sh.rt.filter(t=>t!==sh.refBest)].filter(Boolean),out=[];
+  order.forEach((t,i)=>{
+    const take=i===0?5:2,use=t.rows.filter(r=>Object.keys(r.cells).length>=3);
+    const step=Math.max(1,Math.floor(use.length/take));
+    for(let k=0,c=0;k<use.length&&c<take;k+=step,c++){
+      const rec=Object.fromEntries(Object.keys(t.h.cols).map(L=>[t.h.cols[L],clip(use[k].cells[L]||'',600)]).filter(([,v])=>v&&!/^[\d.]+$/.test(v)));
+      out.push({hoja:t.name,registro:rec});
+    }
+  });
+  return out.slice(0,11);
+}
+function refCorpus(rt,cap=28000){
+  let out='';
+  for(const t of rt){
+    out+=`\n### Hoja "${t.name}"\nLeyenda o contexto previo a la tabla: ${legendOf(t)||'—'}\nColumnas: ${JSON.stringify(Object.values(t.h.cols))}\n`;
+    t.rows.slice(0,60).forEach(r=>{
+      out+=JSON.stringify(Object.fromEntries(Object.keys(t.h.cols).map(L=>[t.h.cols[L],clip(r.cells[L]||'',700)]).filter(([,v])=>v&&!/^[\d.]+$/.test(v))))+'\n';
+    });
+    if(out.length>cap)break;
+  }
+  return out.slice(0,cap);
+}
+function buildStylePrompt(corpus){
+  return `Eres director creativo y analista lingüístico de una agencia. Analiza DETALLADAMENTE esta parrilla de referencia (ya redactada y aprobada) para que otro redactor pueda escribir piezas nuevas con el mismo tono, redacción y reglas aunque el brief nuevo tenga otro formato.
+
+Entrega en español, texto plano con encabezados numerados y viñetas con guion (máximo 1000 palabras), con estas secciones:
+1. Tono y voz: personalidad, formalidad, persona gramatical, cómo se dirige al usuario, recursos recurrentes (complicidad, humor, urgencia…). Cita 3 frases literales representativas.
+2. Redacción: longitud típica (en caracteres aproximados) de títulos y cuerpos por tipo de pieza; tipo de frases; arranques y verbos frecuentes; preguntas y exclamaciones; mayúsculas; puntuación; emojis (cuáles, cuántos, dónde); variables como #Nombre.
+3. Estructura por tipo de pieza o canal: plantilla línea por línea con marcadores entre [corchetes], respetando saltos de línea, líneas en blanco, símbolos (como ¹) y prefijos (como "CTA:").
+4. Presentación de datos de oferta: cómo y en qué orden aparecen precios, descuentos, MSI, pagos semanales, marcas y producto.
+5. Textos legales y notas al pie: variantes y cuándo se usa cada una.
+6. Reglas inferidas: lista de "Siempre…" y "Nunca…" con nivel de confianza (alta/media/baja) según la evidencia. Incluye las reglas que aparezcan en las consideraciones o leyendas.
+7. Inconsistencias o excepciones detectadas en la referencia y qué criterio conviene aplicar.
+Basa todo en evidencia del material; no inventes. Si algo no se puede inferir, dilo.
+
+PARRILLA DE REFERENCIA:
+${corpus}`;
 }
 function buildPrompt(sh,rows,rules){
   const{consts,vars}=ctxCols(sh),ex=examples(sh,vars),H=L=>sh.cols[L];
@@ -178,29 +258,36 @@ function buildPrompt(sh,rows,rules){
     redactar:p.gen.map(H),
     ya_redactado:Object.fromEntries(p.locked.map(L=>[H(L),clip(p.row.cells[L])]))
   }));
-  return `Eres copywriter senior de una agencia. Completas celdas vacías de una parrilla de contenidos de la semana actual, imitando EXACTAMENTE la parrilla de la semana anterior.
+  const exact=ex.length>0;
+  const exBlock=exact
+    ?`EJEMPLOS DE LA SEMANA ANTERIOR (entrada -> salida correcta):\n${JSON.stringify(ex,null,1)}`
+    :`EJEMPLOS DE LA REFERENCIA (su formato NO coincide 1:1 con el brief; úsalos como inspiración de tono, redacción, estructura por tipo de pieza y reglas):\n${JSON.stringify(refExamples(sh),null,1)}`;
+  return `Eres copywriter senior de una agencia. Redactas las piezas que solicita un brief, con el mismo tono, redacción y reglas de una parrilla de referencia ya aprobada.
 
-REGLAS DE FORMATO (máxima prioridad):
-- Replica la estructura de los ejemplos línea por línea: mismo orden de líneas, mismos saltos de línea y líneas en blanco, mismos símbolos (como ¹), mismos prefijos (como "CTA:"), mayúsculas y puntuación. Solo cambia el contenido según la fila.
-- Usa el mismo tono y longitud que los ejemplos. Escribe un gancho nuevo por fila; no copies ni repitas los ganchos de los ejemplos ni entre filas.
-- Usa SOLO datos de la fila (precios, porcentajes, MSI, pagos semanales, marcas). No inventes cifras. Si el patrón exige un dato que la fila no trae, escribe el marcador [FALTA: nombre del dato] en su lugar y agrega un aviso.
-- Si la oferta de la fila no incluye una línea del patrón (por ejemplo, sin MSI), omítela como lo hacen los ejemplos.
-- En textos legales, elige la variante que corresponda según los ejemplos (por ejemplo, menciona "tarjetas" solo cuando la oferta incluye MSI).
+REGLAS DE FORMATO Y ESTILO (máxima prioridad):
+- ${exact?'Replica la estructura de los ejemplos línea por línea: mismo orden de líneas, saltos de línea, líneas en blanco, símbolos (como ¹), prefijos (como "CTA:"), mayúsculas y puntuación. Solo cambia el contenido según la fila.':'La referencia no tiene el mismo formato que el brief: identifica en ella el tipo de pieza equivalente (mismo canal o material, por ejemplo push, in-app, SMS, mailing) y adopta su estructura, longitud, convenciones y tono. Respeta los nombres y el propósito de las columnas solicitadas.'}
+- Sigue la GUÍA DE ESTILO inferida de la referencia y las reglas indicadas más abajo.
+- Escribe un gancho nuevo por pieza; no copies ni repitas ganchos de los ejemplos ni entre filas.
+- Usa SOLO datos de la fila (precios, porcentajes, MSI, pagos semanales, marcas, fechas). No inventes cifras. Si el patrón exige un dato que la fila no trae, escribe [FALTA: nombre del dato] y agrega un aviso.
+- Si la oferta no incluye una línea del patrón (por ejemplo, sin MSI), omítela como lo hace la referencia. En textos legales elige la variante que corresponda según la referencia.
+- Respeta los límites de caracteres que indiquen los encabezados (por ejemplo "hasta 32").
 - Si una celda ya viene redactada ("ya_redactado"), no la repitas; mantén coherencia con ella.
-- Escribe texto plano, sin markdown ni comillas envolventes.
+- Texto plano, sin markdown ni comillas envolventes.
+
+GUÍA DE ESTILO INFERIDA DE LA REFERENCIA:
+${rules.style||'(sin guía; deduce el estilo de los ejemplos)'}
 
 CONSIDERACIONES DEL BRIEF:
 ${rules.consid||'Sin consideraciones.'}
 
-REGLAS ADICIONALES:
+REGLAS ADICIONALES DEL USUARIO (prioridad sobre la guía):
 ${rules.extra||'Sin reglas adicionales.'}
 
-CONTEXTO FIJO DE LA SEMANA: ${JSON.stringify(consts)}
+CONTEXTO FIJO DE LA HOJA: ${JSON.stringify(consts)}
 
-EJEMPLOS DE LA SEMANA ANTERIOR (entrada -> salida correcta):
-${JSON.stringify(ex,null,1)}
+${exBlock}
 
-FILAS A REDACTAR (usa exactamente los nombres de columna de "redactar" como claves):
+PIEZAS A REDACTAR (usa exactamente los nombres de columna de "redactar" como claves):
 ${JSON.stringify(items,null,1)}
 
 Responde solo con JSON estricto: {"filas":[{"fila":<número>,"celdas":{"<columna>":"<texto>"},"avisos":["<aviso opcional>"]}]}`;
@@ -315,7 +402,7 @@ $("b1").onclick=()=>{
     S.sheets=analyze(S.brief,S.ref);S.results=[];$("out").innerHTML='';$("dl").hidden=true;
     const cons=[];S.sheets.forEach(sh=>{const L=Object.keys(sh.cols).find(k=>/consideraciones/i.test(sh.cols[k]));if(L)sh.rb.forEach(r=>{if(r.cells[L]&&!cons.includes(r.cells[L]))cons.push(r.cells[L])})});
     $("consid").value=cons.join('\n\n');
-    S.sheets.forEach(sh=>plan(sh,S.respect));renderAnalysis();
+    S.sheets.forEach(sh=>plan(sh,S.respect));S.rt=S.sheets.rt;renderAnalysis();
   }catch(e){setMsg('m1','No se pudo analizar: '+(e.message||e),true)}
 };
 function total(){let cells=0,rows=0;S.sheets.forEach(sh=>(sh.plan||[]).forEach(p=>{if(p.gen.length){rows++;cells+=p.gen.length}}));return{cells,rows}}
@@ -324,9 +411,10 @@ function renderAnalysis(){
   S.sheets.forEach((sh,i)=>{
     h+=`<h3 style="margin:18px 0 4px;font-size:15px">Hoja “${esc(sh.name)}”</h3>`;
     if(sh.msg){h+=`<div class="msg">${esc(sh.msg)} Se deja sin cambios.</div>`;return}
-    if(!sh.sel.size&&!sh.cands.some(L=>sh.sel.has(L))){h+=`<div class="msg">Sin cambios: no hay columnas vacías por redactar frente a la referencia.</div>`;return}
-    h+=`<div class="msg">Encabezados detectados en la fila ${sh.hdrRow}. Columnas a redactar:</div><div class="row" style="margin-top:6px">`+
+    h+=`<div class="msg">Encabezados en la fila ${sh.hdrRow}. `+(sh.match?`Referencia equivalente: hoja “${esc(sh.match.name)}” (${esc(sh.how)}).`:'No hay una hoja equivalente en la referencia: se usará toda la referencia como inspiración de tono, redacción y reglas.')+'</div>';
+    h+=`<div class="msg" style="margin-top:8px">Columnas a redactar${sh.sel.size?'':' (no se detectaron automáticamente; márcalas)'}:</div><div class="row" style="margin-top:6px">`+
       sh.cands.map(L=>`<label><input type="checkbox" data-s="${i}" data-l="${L}" ${sh.sel.has(L)?'checked':''}> ${esc(sh.cols[L])}</label>`).join('')+'</div>';
+    if(!sh.sel.size)return;
     const{vars}=ctxCols(sh);
     h+='<div class="tw"><table><tr><th>Fila</th><th>Contenido de entrada</th><th>Qué hará la herramienta</th></tr>'+sh.plan.map(p=>{
       const lab=vars.slice(0,3).map(L=>clip(p.row.cells[L]||'',60).replace(/\n/g,' ')).filter(Boolean).join(' · ');
@@ -342,22 +430,32 @@ function renderAnalysis(){
     }).join('')+'</table></div>';
   });
   const t=total();
-  h+=`<div class="warn">${t.cells?`Se redactarán <b>${t.rows}</b> piezas (${t.cells} copies). El brief no se modifica.`:'No hay piezas por redactar con la configuración actual.'}<div class="row" style="margin-top:8px"><label><input type="checkbox" id="respect" ${S.respect?'checked':''}> Respetar el copy que el brief ya trae escrito (por defecto se redacta de nuevo)</label></div></div>`;
+  const hasLocked=S.respect&&S.sheets.some(sh=>(sh.plan||[]).some(p=>p.locked.length));
+  h+=`<div class="warn">${t.cells?`Se redactarán <b>${t.rows}</b> piezas (${t.cells} copies). El brief no se modifica.`:'No hay piezas por redactar con la configuración actual.'+(hasLocked?' El brief ya trae copy escrito: desmarca “Respetar” para redactarlo de nuevo.':'')}<div class="row" style="margin-top:8px"><label><input type="checkbox" id="respect" ${S.respect?'checked':''}> Respetar el copy que el brief ya trae escrito (por defecto se redacta de nuevo)</label></div></div>`;
   $("an").innerHTML=h;
   $("an").querySelectorAll('input[data-s]').forEach(c=>c.onchange=()=>{const sh=S.sheets[+c.dataset.s];c.checked?sh.sel.add(c.dataset.l):sh.sel.delete(c.dataset.l);S.sheets.forEach(x=>plan(x,S.respect));renderAnalysis()});
   $("respect").onchange=e=>{S.respect=e.target.checked;S.sheets.forEach(x=>plan(x,S.respect));renderAnalysis()};
   $("s1").classList.add('done');
-  $("s3").classList.toggle('off',!t.cells);$("s4").classList.toggle('off',!t.cells);
+  $("s3").classList.remove('off');$("s4").classList.toggle('off',!t.cells);
 }
+async function runStyle(){
+  if(!S.rt||!S.rt.length)throw{message:'No se encontraron tablas con datos en la referencia.'};
+  $("style").value=await ai('style',buildStylePrompt(refCorpus(S.rt)),false);
+}
+$("bs").onclick=async()=>{
+  busy($("bs"),true,'Analizando…');setMsg('ms','Analizando tono, redacción y reglas de la referencia…');
+  try{await runStyle();setMsg('ms','Guía lista. Revísala y ajústala si quieres.')}catch(e){fail('ms',e)}
+  busy($("bs"),false,'Analizar estilo de la referencia');
+};
 
 $("b4").onclick=async()=>{
-  const rules={consid:$("consid").value.trim(),extra:$("rules").value.trim()};
   busy($("b4"),true,'Redactando…');S.results=[];$("dl").hidden=true;
   try{
+    if(!$("style").value.trim()){setMsg('m4','Analizando el estilo de la referencia…');await runStyle()}
+    const rules={style:$("style").value.trim(),consid:$("consid").value.trim(),extra:$("rules").value.trim()};
     for(const sh of S.sheets){
       const rows=(sh.plan||[]).filter(p=>p.gen.length);
       if(!rows.length)continue;
-      if(!examples(sh,ctxCols(sh).vars).length)throw{message:`La referencia no tiene filas completas en las columnas seleccionadas de “${sh.name}”.`};
       for(let i=0;i<rows.length;i+=CHUNK){
         const part=rows.slice(i,i+CHUNK);
         setMsg('m4',`Hoja “${sh.name}”: filas ${part.map(p=>p.n).join(', ')}…`);
