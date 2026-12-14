@@ -45,7 +45,7 @@ td textarea{min-height:70px;border:0;background:transparent;padding:2px;font-siz
 <body>
 <main>
 <h1>Copy Studio</h1>
-<p class="sub">Del brief a la parrilla en cuatro pasos: lee, aprende tu estilo y entrega en el mismo formato.</p>
+<p class="sub">Lee tu brief y devuelve los copies que solicita, con el tono y la estructura de una parrilla anterior. El brief no se modifica.</p>
 
 <div class="warn" id="gate" hidden>
 <b>Esta herramienta está protegida.</b>
@@ -53,63 +53,239 @@ td textarea{min-height:70px;border:0;background:transparent;padding:2px;font-siz
 </div>
 
 <section class="card" id="s1">
-<div class="hd"><span class="n">1</span><h2>Brief</h2></div>
-<p class="hint">Pega el brief o sube un archivo (.docx, .txt, .md, .xlsx, .csv). La IA extrae lo indispensable y tú puedes corregirlo.</p>
-<textarea id="brief" placeholder="Pega aquí el brief…"></textarea>
-<div class="row"><label class="file">Subir brief<input type="file" id="fb" accept=".docx,.txt,.md,.xlsx,.xls,.csv"></label>
-<button class="p" id="b1">Analizar brief</button></div>
+<div class="hd"><span class="n">1</span><h2>Archivos</h2></div>
+<p class="hint">Sube el brief de la semana (solo se lee) y la parrilla anterior ya redactada, que sirve de modelo de tono y estructura. Ambos en .xlsx.</p>
+<div class="grid2">
+<div><label class="f">Brief con lo que se solicita</label><label class="file">Subir brief<input type="file" id="fb" accept=".xlsx"></label><div class="msg" id="nb">Sin archivo</div></div>
+<div><label class="f">Parrilla de referencia (anterior)</label><label class="file">Subir referencia<input type="file" id="fg" accept=".xlsx"></label><div class="msg" id="ng">Sin archivo</div></div>
+</div>
+<div class="row"><button class="p" id="b1" disabled>Analizar archivos</button></div>
 <div class="msg" id="m1"></div>
-<div id="an" hidden></div>
-</section>
-
-<section class="card off" id="s2">
-<div class="hd"><span class="n">2</span><h2>Parrilla de referencia</h2></div>
-<p class="hint">Sube una parrilla anterior (.xlsx o .csv). La IA destila tono, estilo y estructura; la salida tendrá el mismo formato.</p>
-<div class="row" style="margin-top:0"><label class="file">Subir parrilla<input type="file" id="fg" accept=".xlsx,.xls,.csv"></label>
-<select id="sheet" hidden></select><button class="p" id="b2" disabled>Destilar estilo</button></div>
-<div class="msg" id="m2"></div>
-<div id="gp"></div>
-<label class="f" id="stl" hidden>Guía de estilo destilada (editable)</label>
-<textarea id="style" hidden style="min-height:170px"></textarea>
+<div id="an"></div>
 </section>
 
 <section class="card off" id="s3">
-<div class="hd"><span class="n">3</span><h2>Reglas de redacción <span style="font-weight:400;color:var(--mute)">(opcional)</span></h2></div>
-<p class="hint">Manual de marca, palabras prohibidas, uso de emojis, legales, etc. Pega o sube un archivo (.docx, .txt, .md).</p>
-<textarea id="rules" placeholder="Ej. Tutear al público. Nunca usar signos de exclamación dobles. Incluir el disclaimer legal en correos…"></textarea>
+<div class="hd"><span class="n">2</span><h2>Reglas y consideraciones</h2></div>
+<p class="hint">Las consideraciones del brief se leen solas de la columna correspondiente. Agrega aquí reglas de marca o legales (pega o sube .docx, .txt, .md).</p>
+<label class="f">Consideraciones del brief (editable)</label>
+<textarea id="consid" style="min-height:110px"></textarea>
+<label class="f">Reglas de redacción adicionales (opcional)</label>
+<textarea id="rules" placeholder="Ej. No usar signos de exclamación dobles. Escribir siempre 'Préstamo Elektra'."></textarea>
 <div class="row"><label class="file">Subir reglas<input type="file" id="fr" accept=".docx,.txt,.md"></label></div>
 </section>
 
 <section class="card off" id="s4">
-<div class="hd"><span class="n">4</span><h2>Generar parrilla</h2></div>
-<p class="hint">Se redactan las piezas del brief con la estructura de tu parrilla de referencia.</p>
-<label class="f">Indicaciones adicionales (opcional)</label>
-<input type="text" id="extra" placeholder="Ej. Enfatiza la promoción del fin de semana">
-<div class="row"><button class="p" id="b4">Generar copies</button></div>
+<div class="hd"><span class="n">3</span><h2>Redactar y descargar</h2></div>
+<p class="hint">Se redacta un copy por cada pieza solicitada en el brief. Tu archivo original no se toca: obtienes los copies listos para usar y un archivo aparte para descargar.</p>
+<div class="row" style="margin-top:0"><button class="p" id="b4">Redactar copies</button></div>
 <div class="msg" id="m4"></div>
 <div id="out"></div>
-<div class="row" id="dl" hidden><button class="p" id="dx">Descargar Excel</button><button id="dc">Descargar CSV</button></div>
+<div class="row" id="dl" hidden><button class="p" id="dx">Descargar copies (.xlsx)</button><button id="dy">Descargar parrilla completa con el formato del brief</button></div>
 </section>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
 <script>
+/*LOGIC-START*/
+const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
+const EXCL=/asignad|dise[ñn]ador|^arte|ajuste|carac|^#/i;
+const PEND=/pendiente|por definir|\btbd\b/i;
+const clip=(s,n=500)=>{s=String(s||'');return s.length>n?s.slice(0,n)+'…':s};
+
+function cellText(ws,ref){const c=ws[ref];if(!c||c.v==null)return'';return String(c.w!=null?c.w:c.v).replace(/\r/g,'').trim()}
+function dims(ws){const r=XLSX.utils.decode_range(ws['!ref']||'A1');return{r1:r.s.r,r2:Math.min(r.e.r,r.s.r+500),c2:Math.min(r.e.c,60)}}
+
+// La fila de encabezados es la que tiene más textos (la leyenda y títulos de arriba tienen pocos)
+function findHeader(ws){
+  const d=dims(ws);let best=null;
+  for(let r=d.r1;r<=Math.min(d.r2,d.r1+60);r++){
+    let n=0;const cols={};
+    for(let c=0;c<=d.c2;c++){const L=XLSX.utils.encode_col(c),cell=ws[L+(r+1)];
+      if(cell&&cell.t==='s'&&norm(cell.v)){n++;cols[L]=norm(cell.v)}}
+    if(n>=3&&(!best||n>best.n))best={r,n,cols};
+  }
+  return best;
+}
+function dataRows(ws,h){
+  const d=dims(ws),out=[];
+  for(let r=h.r+1;r<=d.r2;r++){
+    const cells={};let k=0;
+    for(const L in h.cols){const t=cellText(ws,L+(r+1));if(t!==''){cells[L]=t;k++}}
+    if(k>=2)out.push({n:r+1,cells});
+  }
+  return out;
+}
+
+// Compara brief y referencia: las columnas llenas en la referencia y vacías en el brief son las que hay que redactar
+function analyze(brief,ref){
+  const sheets=[];
+  for(const name of brief.wb.SheetNames){
+    const wsB=brief.wb.Sheets[name],wsR=ref.wb.Sheets[name];
+    const sh={name,msg:'',cands:[],sel:new Set(),rb:[],rr:[],cols:{}};
+    sheets.push(sh);
+    if(!wsR){sh.msg='No existe una hoja con este nombre en la referencia.';continue}
+    const hb=findHeader(wsB),hr=findHeader(wsR);
+    if(!hb||!hr){sh.msg='No se detectó una tabla con encabezados.';continue}
+    sh.rb=dataRows(wsB,hb);sh.rr=dataRows(wsR,hr);sh.cols=hb.cols;sh.hdrRow=hb.r+1;
+    sh.rmap={};for(const L in hr.cols)if(!sh.rmap[hr.cols[L]])sh.rmap[hr.cols[L]]=L;
+    if(!sh.rb.length||!sh.rr.length){sh.msg='La hoja no tiene filas de datos.';continue}
+    for(const L in hb.cols){
+      const h=hb.cols[L],LR=sh.rmap[h];
+      if(!LR||EXCL.test(h)||/consideraciones/i.test(h))continue;
+      const fb=sh.rb.filter(r=>r.cells[L]).length/sh.rb.length;
+      const fr=sh.rr.filter(r=>r.cells[LR]).length/sh.rr.length;
+      if(fr>=0.5){sh.cands.push(L);if(fr-fb>=0.3)sh.sel.add(L)}
+    }
+  }
+  return sheets;
+}
+function plan(sh,respect){
+  sh.plan=sh.rb.map(row=>{
+    const pend=Object.keys(row.cells).some(L=>!sh.sel.has(L)&&PEND.test(row.cells[L]));
+    const gen=[],locked=[];
+    if(!pend)for(const L of sh.cands.filter(x=>sh.sel.has(x))){
+      if(respect&&row.cells[L])locked.push(L);else gen.push(L);
+    }
+    return{n:row.n,pend,gen,locked,row};
+  });
+}
+function ctxCols(sh){
+  const ins=Object.keys(sh.cols).filter(L=>!sh.sel.has(L)&&!EXCL.test(sh.cols[L])&&!/sku|consideraciones/i.test(sh.cols[L]));
+  const consts={},vars=[];
+  for(const L of ins){
+    const vals=[...new Set(sh.rb.map(r=>r.cells[L]||''))];
+    if(vals.length===1){if(vals[0])consts[sh.cols[L]]=vals[0]}else vars.push(L);
+  }
+  return{consts,vars};
+}
+function examples(sh,vars,n=6){
+  const sel=[...sh.sel],LR=L=>sh.rmap[sh.cols[L]];
+  const ok=sh.rr.filter(r=>sel.every(L=>r.cells[LR(L)]));
+  const step=Math.max(1,Math.floor(ok.length/n)),pick=[];
+  for(let i=0;i<ok.length&&pick.length<n;i+=step)pick.push(ok[i]);
+  return pick.map(r=>({
+    entrada:Object.fromEntries(vars.filter(L=>LR(L)).map(L=>[sh.cols[L],clip(r.cells[LR(L)]||'')])),
+    salida:Object.fromEntries(sel.map(L=>[sh.cols[L],r.cells[LR(L)]]))
+  }));
+}
+function buildPrompt(sh,rows,rules){
+  const{consts,vars}=ctxCols(sh),ex=examples(sh,vars),H=L=>sh.cols[L];
+  const items=rows.map(p=>({
+    fila:p.n,
+    entrada:Object.fromEntries(vars.map(L=>[H(L),clip(p.row.cells[L]||'')])),
+    redactar:p.gen.map(H),
+    ya_redactado:Object.fromEntries(p.locked.map(L=>[H(L),clip(p.row.cells[L])]))
+  }));
+  return `Eres copywriter senior de una agencia. Completas celdas vacías de una parrilla de contenidos de la semana actual, imitando EXACTAMENTE la parrilla de la semana anterior.
+
+REGLAS DE FORMATO (máxima prioridad):
+- Replica la estructura de los ejemplos línea por línea: mismo orden de líneas, mismos saltos de línea y líneas en blanco, mismos símbolos (como ¹), mismos prefijos (como "CTA:"), mayúsculas y puntuación. Solo cambia el contenido según la fila.
+- Usa el mismo tono y longitud que los ejemplos. Escribe un gancho nuevo por fila; no copies ni repitas los ganchos de los ejemplos ni entre filas.
+- Usa SOLO datos de la fila (precios, porcentajes, MSI, pagos semanales, marcas). No inventes cifras. Si el patrón exige un dato que la fila no trae, escribe el marcador [FALTA: nombre del dato] en su lugar y agrega un aviso.
+- Si la oferta de la fila no incluye una línea del patrón (por ejemplo, sin MSI), omítela como lo hacen los ejemplos.
+- En textos legales, elige la variante que corresponda según los ejemplos (por ejemplo, menciona "tarjetas" solo cuando la oferta incluye MSI).
+- Si una celda ya viene redactada ("ya_redactado"), no la repitas; mantén coherencia con ella.
+- Escribe texto plano, sin markdown ni comillas envolventes.
+
+CONSIDERACIONES DEL BRIEF:
+${rules.consid||'Sin consideraciones.'}
+
+REGLAS ADICIONALES:
+${rules.extra||'Sin reglas adicionales.'}
+
+CONTEXTO FIJO DE LA SEMANA: ${JSON.stringify(consts)}
+
+EJEMPLOS DE LA SEMANA ANTERIOR (entrada -> salida correcta):
+${JSON.stringify(ex,null,1)}
+
+FILAS A REDACTAR (usa exactamente los nombres de columna de "redactar" como claves):
+${JSON.stringify(items,null,1)}
+
+Responde solo con JSON estricto: {"filas":[{"fila":<número>,"celdas":{"<columna>":"<texto>"},"avisos":["<aviso opcional>"]}]}`;
+}
+function parseResponse(sh,rows,r){
+  const out=[],byRow={};
+  (r.filas||[]).forEach(f=>{byRow[f.fila]=f});
+  for(const p of rows){
+    const f=byRow[p.n]||{},cells=f.celdas||{},keys=Object.keys(cells);
+    for(const L of p.gen){
+      const k=keys.find(x=>norm(x).toLowerCase()===sh.cols[L].toLowerCase());
+      const txt=k?String(cells[k]).replace(/\r/g,''):'';
+      const av=(f.avisos||[]).join(' · ');
+      out.push({sheet:sh.name,row:p.n,L,hdr:sh.cols[L],info:ctxCols(sh).vars.slice(0,2).map(V=>(p.row.cells[V]||'').replace(/\s+/g,' ').slice(0,60)).filter(Boolean).join(' · '),text:txt,aviso:txt?av:('La IA no devolvió esta celda. '+av).trim()});
+    }
+  }
+  return out;
+}
+
+// Escritura quirúrgica en el XML: solo cambia las celdas indicadas y deja intacto todo lo demás del archivo
+function xmlEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'')}
+function setCellXml(xml,ref,text){
+  const body='<is><t xml:space="preserve">'+xmlEsc(text)+'</t></is>';
+  const re=new RegExp('<c r="'+ref+'"((?:\\s+[\\w:.-]+="[^"]*")*)\\s*(?:/>|>[\\s\\S]*?</c>)');
+  if(re.test(xml))return xml.replace(re,(m,a)=>'<c r="'+ref+'"'+a.replace(/\s+t="[^"]*"/,'')+' t="inlineStr">'+body+'</c>');
+  const rn=ref.match(/\d+/)[0],col=XLSX.utils.decode_col(ref.match(/[A-Z]+/)[0]);
+  const rowRe=new RegExp('(<row r="'+rn+'"(?:\\s+[\\w:.-]+="[^"]*")*\\s*>)([\\s\\S]*?)(</row>)');
+  const m=xml.match(rowRe);if(!m)return null;
+  let inner=m[2],pos=inner.length,x;const cre=/<c r="([A-Z]+)\d+"/g;
+  while((x=cre.exec(inner))){if(XLSX.utils.decode_col(x[1])>col){pos=x.index;break}}
+  const ni=inner.slice(0,pos)+'<c r="'+ref+'" t="inlineStr">'+body+'</c>'+inner.slice(pos);
+  return xml.replace(rowRe,(mm,a,b,c)=>a+ni+c);
+}
+async function sheetPaths(zip){
+  const wbx=await zip.file('xl/workbook.xml').async('string');
+  const rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const un=s=>s.replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+  const targets={};
+  (rel.match(/<Relationship\b[^>]*>/g)||[]).forEach(t=>{const id=(t.match(/\bId="([^"]*)"/)||[])[1],tg=(t.match(/\bTarget="([^"]*)"/)||[])[1];if(id&&tg)targets[id]=tg.replace(/^\/?(xl\/)?/,'xl/')});
+  const out={};
+  (wbx.match(/<sheet\b[^>]*>/g)||[]).forEach(t=>{const n=(t.match(/\bname="([^"]*)"/)||[])[1],id=(t.match(/\br:id="([^"]*)"/)||[])[1];if(n&&targets[id])out[un(n)]=targets[id]});
+  return out;
+}
+async function applyResults(buf,results){
+  const zip=await JSZip.loadAsync(buf,{createFolders:false}),paths=await sheetPaths(zip),skipped=[];
+  const bySheet={};results.forEach(r=>(bySheet[r.sheet]=bySheet[r.sheet]||[]).push(r));
+  for(const name in bySheet){
+    const p=paths[name];if(!p){bySheet[name].forEach(r=>skipped.push(r));continue}
+    let xml=await zip.file(p).async('string');
+    for(const r of bySheet[name]){const nx=setCellXml(xml,r.L+r.row,r.text);if(nx===null)skipped.push(r);else xml=nx}
+    zip.file(p,xml,{createFolders:false});
+  }
+  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return{blob,skipped};
+}
+async function buildCopiesXlsx(results){
+  const map={},groups=[];
+  results.forEach(r=>{const k=r.sheet+'|'+r.row;if(!map[k]){map[k]={sheet:r.sheet,row:r.row,info:r.info,cells:{},av:[]};groups.push(map[k])}map[k].cells[r.hdr]=r.text;if(r.aviso)map[k].av.push(r.aviso)});
+  const hdrs=[...new Set(results.map(r=>r.hdr))];
+  const head=['Hoja','Fila del brief','Pieza',...hdrs,'Avisos'];
+  const all=[head,...groups.map(g=>[g.sheet,g.row,g.info,...hdrs.map(h=>g.cells[h]||''),[...new Set(g.av)].join(' · ')])];
+  const c=(v,ref,st)=>typeof v==='number'?`<c r="${ref}" s="${st}"><v>${v}</v></c>`:`<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+  const rows=all.map((r,i)=>`<row r="${i+1}">`+r.map((v,j)=>c(v,XLSX.utils.encode_col(j)+(i+1),i?1:2)).join('')+'</row>').join('');
+  const w=head.map((h,j)=>j===0?14:j===1?10:j===2?30:j===head.length-1?32:52);
+  const M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const zip=new JSZip();
+  zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',{createFolders:false});
+  zip.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',{createFolders:false});
+  zip.file('xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="Copies" sheetId="1" r:id="rId1"/></sheets></workbook>`,{createFolders:false});
+  zip.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',{createFolders:false});
+  zip.file('xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs></styleSheet>`,{createFolders:false});
+  zip.file('xl/worksheets/sheet1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x,j)=>`<col min="${j+1}" max="${j+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`,{createFolders:false});
+  return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+/*LOGIC-END*/
+
 const $=id=>document.getElementById(id);
-const S={wb:null,sheetName:'',grid:null,out:null};
+const S={brief:null,ref:null,sheets:[],respect:false,results:[]};
 let KEY=sessionStorage.getItem('cs_key')||'';
-const CHUNK=3; // líneas de piezas por llamada: respuestas cortas y cuota gratuita bajo control
-
-const FIELDS=[["marca","Marca"],["cliente","Cliente / anunciante"],["objetivo","Objetivo"],["publico","Público objetivo"],["requerimiento","Requerimiento"],["mensajes","Mensajes clave"],["tono","Tono sugerido"],["restricciones","Restricciones / legales"],["fechas","Fechas y entregables"],["kpis","KPIs"]];
-
+const CHUNK=3;
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function busy(b,on,t){b.disabled=on;if(t)b.textContent=t}
 function setMsg(id,t,err){const m=$(id);m.textContent=t||'';m.className='msg'+(err?' err':'')}
 function fail(id,e){setMsg(id,(e&&e.message)||'Error desconocido',true)}
-function unlock(id){$(id).classList.remove('off')}
-function done(id){$(id).classList.add('done')}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-
 function parseJSON(t){
   t=t.replace(/^```(?:json)?\s*|\s*```$/g,'').trim();
   try{return JSON.parse(t)}catch(e){const m=t.match(/[\[{][\s\S]*[\]}]/);if(m){try{return JSON.parse(m[0])}catch(_){}}}
@@ -125,136 +301,105 @@ async function ai(task,prompt,json,retry=1){
 }
 $("keyok").onclick=()=>{KEY=$("key").value;sessionStorage.setItem('cs_key',KEY);$("gate").hidden=true};
 
-async function fileText(f){
-  const ext=f.name.split('.').pop().toLowerCase();
-  if(ext==='docx'){const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});return r.value}
-  if(['xlsx','xls','csv'].includes(ext)){const wb=XLSX.read(await f.arrayBuffer());return wb.SheetNames.map(n=>'# '+n+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n\n')}
-  return await f.text();
-}
-function wire(inp,ta){$(inp).onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$(ta).value=await fileText(f)}catch(x){alert('No se pudo leer el archivo.')}}}
-wire('fb','brief');wire('fr','rules');
+async function loadBook(f){const buf=await f.arrayBuffer();return{name:f.name,buf,wb:XLSX.read(buf,{type:'array'})}}
+function ready(){$("b1").disabled=!(S.brief&&S.ref)}
+$("fb").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{S.brief=await loadBook(f);$("nb").textContent=f.name}catch(x){S.brief=null;$("nb").textContent='No se pudo leer el archivo';}ready()};
+$("fg").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{S.ref=await loadBook(f);$("ng").textContent=f.name}catch(x){S.ref=null;$("ng").textContent='No se pudo leer el archivo';}ready()};
+$("fr").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;const ext=f.name.split('.').pop().toLowerCase();
+  try{$("rules").value=ext==='docx'?(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value:await f.text()}catch(x){alert('No se pudo leer el archivo.')}
+};
 
-// Paso 1
-$("b1").onclick=async()=>{
-  const t=$("brief").value.trim();if(!t){setMsg('m1','Pega o sube un brief primero.',true);return}
-  busy($("b1"),true,'Analizando…');setMsg('m1','Leyendo el brief…');
+$("b1").onclick=()=>{
   try{
-    const r=await ai('brief',`Eres un estratega de cuentas en una agencia de publicidad. Analiza este brief y extrae la información en JSON estricto, sin texto adicional. Todo en español. Si un dato no aparece, usa cadena vacía y agrégalo a "faltantes".
-Esquema: {"marca":"","cliente":"","objetivo":"","publico":"","requerimiento":"","mensajes":"","tono":"","restricciones":"","fechas":"","kpis":"","piezas":[{"canal":"","formato":"","cantidad":1,"descripcion":""}],"faltantes":["datos importantes que el brief no define"]}
-Las piezas son cada entregable de copy (posts, stories, push, correos, etc.).
-
-BRIEF:
-${t}`,true);
-    renderAnalysis(r);setMsg('m1','');done('s1');unlock('s2');
-  }catch(e){fail('m1',e)}
-  busy($("b1"),false,'Analizar brief');
+    S.sheets=analyze(S.brief,S.ref);S.results=[];$("out").innerHTML='';$("dl").hidden=true;
+    const cons=[];S.sheets.forEach(sh=>{const L=Object.keys(sh.cols).find(k=>/consideraciones/i.test(sh.cols[k]));if(L)sh.rb.forEach(r=>{if(r.cells[L]&&!cons.includes(r.cells[L]))cons.push(r.cells[L])})});
+    $("consid").value=cons.join('\n\n');
+    S.sheets.forEach(sh=>plan(sh,S.respect));renderAnalysis();
+  }catch(e){setMsg('m1','No se pudo analizar: '+(e.message||e),true)}
 };
-function renderAnalysis(r){
-  const a=$("an");a.hidden=false;
-  let h='<div class="grid2">'+FIELDS.map(([k,l])=>`<div><label class="f">${l}</label><textarea data-k="${k}" style="min-height:60px">${esc(r[k])}</textarea></div>`).join('')+'</div>';
-  const pz=(r.piezas||[]).map(p=>[p.canal,p.formato,p.cantidad,p.descripcion].join(' | ')).join('\n');
-  h+=`<label class="f">Piezas a desarrollar (canal | formato | cantidad | descripción)</label><textarea id="piezas" style="min-height:120px">${esc(pz)}</textarea>`;
-  if(r.faltantes&&r.faltantes.length)h+=`<div class="warn"><b>Información que el brief no define:</b><ul>${r.faltantes.map(f=>'<li>'+esc(f)+'</li>').join('')}</ul></div>`;
-  a.innerHTML=h;
-}
-function getAnalysis(){
-  const o={};document.querySelectorAll('#an [data-k]').forEach(t=>o[t.dataset.k]=t.value);return o;
+function total(){let cells=0,rows=0;S.sheets.forEach(sh=>(sh.plan||[]).forEach(p=>{if(p.gen.length){rows++;cells+=p.gen.length}}));return{cells,rows}}
+function renderAnalysis(){
+  let h='';
+  S.sheets.forEach((sh,i)=>{
+    h+=`<h3 style="margin:18px 0 4px;font-size:15px">Hoja “${esc(sh.name)}”</h3>`;
+    if(sh.msg){h+=`<div class="msg">${esc(sh.msg)} Se deja sin cambios.</div>`;return}
+    if(!sh.sel.size&&!sh.cands.some(L=>sh.sel.has(L))){h+=`<div class="msg">Sin cambios: no hay columnas vacías por redactar frente a la referencia.</div>`;return}
+    h+=`<div class="msg">Encabezados detectados en la fila ${sh.hdrRow}. Columnas a redactar:</div><div class="row" style="margin-top:6px">`+
+      sh.cands.map(L=>`<label><input type="checkbox" data-s="${i}" data-l="${L}" ${sh.sel.has(L)?'checked':''}> ${esc(sh.cols[L])}</label>`).join('')+'</div>';
+    const{vars}=ctxCols(sh);
+    h+='<div class="tw"><table><tr><th>Fila</th><th>Contenido de entrada</th><th>Qué hará la herramienta</th></tr>'+sh.plan.map(p=>{
+      const lab=vars.slice(0,3).map(L=>clip(p.row.cells[L]||'',60).replace(/\n/g,' ')).filter(Boolean).join(' · ');
+      let st;
+      if(p.pend)st='Omitida: contiene “PENDIENTE”';
+      else{
+        const parts=[];
+        if(p.gen.length)parts.push('Redactar: '+p.gen.map(L=>esc(sh.cols[L])).join(', '));
+        p.locked.forEach(L=>parts.push('Respeta lo ya escrito en '+esc(sh.cols[L])));
+        st=parts.join('<br>')||'Sin cambios';
+      }
+      return `<tr><td>${p.n}</td><td>${esc(lab)}</td><td>${st}</td></tr>`;
+    }).join('')+'</table></div>';
+  });
+  const t=total();
+  h+=`<div class="warn">${t.cells?`Se redactarán <b>${t.rows}</b> piezas (${t.cells} copies). El brief no se modifica.`:'No hay piezas por redactar con la configuración actual.'}<div class="row" style="margin-top:8px"><label><input type="checkbox" id="respect" ${S.respect?'checked':''}> Respetar el copy que el brief ya trae escrito (por defecto se redacta de nuevo)</label></div></div>`;
+  $("an").innerHTML=h;
+  $("an").querySelectorAll('input[data-s]').forEach(c=>c.onchange=()=>{const sh=S.sheets[+c.dataset.s];c.checked?sh.sel.add(c.dataset.l):sh.sel.delete(c.dataset.l);S.sheets.forEach(x=>plan(x,S.respect));renderAnalysis()});
+  $("respect").onchange=e=>{S.respect=e.target.checked;S.sheets.forEach(x=>plan(x,S.respect));renderAnalysis()};
+  $("s1").classList.add('done');
+  $("s3").classList.toggle('off',!t.cells);$("s4").classList.toggle('off',!t.cells);
 }
 
-// Paso 2
-$("fg").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{S.wb=XLSX.read(await f.arrayBuffer());
-    const sel=$("sheet");sel.innerHTML=S.wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('');
-    sel.hidden=S.wb.SheetNames.length<2;sel.onchange=loadSheet;loadSheet();
-  }catch(x){setMsg('m2','No se pudo leer la parrilla.',true)}
-};
-function loadSheet(){
-  const name=$("sheet").value||S.wb.SheetNames[0];S.sheetName=name;
-  const rows=XLSX.utils.sheet_to_json(S.wb.Sheets[name],{header:1,defval:'',raw:false}).filter(r=>r.some(c=>String(c).trim()!==''));
-  if(rows.length<2){setMsg('m2','La hoja necesita encabezados y al menos una fila de ejemplo.',true);return}
-  const w=Math.max(...rows.map(r=>r.length));
-  const headers=rows[0].map((h,i)=>String(h||('Columna '+(i+1))));while(headers.length<w)headers.push('Columna '+(headers.length+1));
-  S.grid={headers,rows:rows.slice(1).map(r=>headers.map((_,i)=>String(r[i]??'')))};
-  $("gp").innerHTML=`<div class="tw"><table><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr>${S.grid.rows.slice(0,4).map(r=>'<tr>'+r.map(c=>'<td>'+esc(c.slice(0,140))+'</td>').join('')+'</tr>').join('')}</table></div>`;
-  setMsg('m2',`${S.grid.rows.length} filas · ${headers.length} columnas detectadas.`);$("b2").disabled=false;
-}
-// Compacta ejemplos para ahorrar tokens de la capa gratuita
-function samples(n){return S.grid.rows.slice(0,n).map(r=>JSON.stringify(r.map(c=>c.length>300?c.slice(0,300)+'…':c))).join('\n')}
-$("b2").onclick=async()=>{
-  if(!S.grid)return;
-  busy($("b2"),true,'Analizando…');setMsg('m2','Destilando estilo…');
-  try{
-    const t=await ai('style',`Eres director creativo. Analiza esta parrilla de contenidos anterior y redacta una guía de estilo breve y accionable (en español, texto plano con viñetas con guion, máximo 350 palabras) para que otro redactor pueda replicarla. Cubre: 1) Tono y voz, 2) Estilo (longitud típica por columna, emojis, hashtags, mayúsculas, puntuación, CTAs), 3) Estructura (qué contiene cada columna y cómo se rellenan las de formato, fecha o canal), 4) Patrones recurrentes y 2-3 frases tipo.
-Columnas: ${JSON.stringify(S.grid.headers)}
-Filas de ejemplo (arreglos en el orden de las columnas):
-${samples(15)}`,false);
-    $("style").value=t;$("style").hidden=false;$("stl").hidden=false;
-    setMsg('m2','');done('s2');unlock('s3');unlock('s4');
-  }catch(e){fail('m2',e)}
-  busy($("b2"),false,'Destilar estilo');
-};
-
-// Paso 4: genera por tandas para no truncar la salida ni exceder la cuota por minuto
 $("b4").onclick=async()=>{
-  if(!S.grid)return;
-  const lines=($("piezas")?$("piezas").value:'').split('\n').map(s=>s.trim()).filter(Boolean);
-  if(!lines.length){setMsg('m4','Define las piezas a desarrollar en el paso 1.',true);return}
-  const a=getAnalysis(),H=S.grid.headers,rows=[];
-  busy($("b4"),true,'Generando…');
-  const chunks=[];for(let i=0;i<lines.length;i+=CHUNK)chunks.push(lines.slice(i,i+CHUNK));
+  const rules={consid:$("consid").value.trim(),extra:$("rules").value.trim()};
+  busy($("b4"),true,'Redactando…');S.results=[];$("dl").hidden=true;
   try{
-    for(let i=0;i<chunks.length;i++){
-      setMsg('m4',`Redactando tanda ${i+1} de ${chunks.length}…`);
-      const r=await ai('generate',`Eres copywriter senior en una agencia. Redacta los copies de las piezas indicadas siguiendo la guía de estilo, las reglas y el formato de la parrilla de referencia. Responde solo con JSON estricto: {"rows":[[...]]}, donde cada fila es un arreglo de cadenas con exactamente ${H.length} valores, en este orden de columnas: ${JSON.stringify(H)}.
-Respeta las convenciones de cada columna como en los ejemplos (formato de fechas, nombres de canal, etiquetas). Genera una fila por cada unidad de "cantidad" de cada pieza. No inventes datos legales ni promociones que el brief no mencione.
-
-BRIEF ANALIZADO:
-${JSON.stringify(a)}
-
-PIEZAS A REDACTAR EN ESTA TANDA (canal | formato | cantidad | descripción):
-${chunks[i].join('\n')}
-
-GUÍA DE ESTILO:
-${$("style").value}
-
-REGLAS DE REDACCIÓN (prioridad máxima):
-${$("rules").value||'Sin reglas adicionales.'}
-
-INDICACIONES EXTRA: ${$("extra").value||'ninguna'}
-
-EJEMPLOS DE LA PARRILLA ORIGINAL:
-${samples(4)}`,true);
-      (r.rows||[]).forEach(x=>rows.push(H.map((_,j)=>String(x[j]??''))));
-      S.out=rows;renderOut();
+    for(const sh of S.sheets){
+      const rows=(sh.plan||[]).filter(p=>p.gen.length);
+      if(!rows.length)continue;
+      if(!examples(sh,ctxCols(sh).vars).length)throw{message:`La referencia no tiene filas completas en las columnas seleccionadas de “${sh.name}”.`};
+      for(let i=0;i<rows.length;i+=CHUNK){
+        const part=rows.slice(i,i+CHUNK);
+        setMsg('m4',`Hoja “${sh.name}”: filas ${part.map(p=>p.n).join(', ')}…`);
+        const r=await ai('generate',buildPrompt(sh,part,rules),true);
+        S.results.push(...parseResponse(sh,part,r));renderOut();
+      }
     }
-    setMsg('m4',rows.length+' piezas generadas. Puedes editar cualquier celda antes de descargar.');done('s4');
-  }catch(e){
-    fail('m4',e);
-    if(rows.length)$("m4").textContent+=` Se conservaron ${rows.length} filas ya generadas.`;
-  }
-  busy($("b4"),false,'Generar de nuevo');
+    setMsg('m4',S.results.length+' celdas redactadas. Revisa y edita antes de descargar.');
+  }catch(e){fail('m4',e);if(S.results.length)$("m4").textContent+=` Se conservaron ${S.results.length} celdas ya redactadas.`}
+  busy($("b4"),false,'Redactar de nuevo');
 };
 function renderOut(){
-  const o=$("out");o.innerHTML='<div class="tw"><table></table></div>';const t=o.querySelector('table');
-  t.innerHTML='<tr>'+S.grid.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>';
-  S.out.forEach((r,ri)=>{const tr=document.createElement('tr');
-    r.forEach((c,ci)=>{const td=document.createElement('td'),ta=document.createElement('textarea');ta.value=c;ta.oninput=()=>{S.out[ri][ci]=ta.value;ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};td.appendChild(ta);tr.appendChild(td)});
-    t.appendChild(tr)});
-  $("dl").hidden=false;
-  t.querySelectorAll('textarea').forEach(ta=>{ta.style.height=ta.scrollHeight+'px'});
+  const o=$("out");o.innerHTML='';const seen={};
+  S.results.forEach(r=>{
+    const k=r.sheet+'|'+r.row;let card=seen[k];
+    if(!card){card=seen[k]=document.createElement('div');card.className='card';card.style.marginTop='12px';
+      card.innerHTML=`<b>${esc(r.info||('Pieza '+r.row))}</b> <span class="msg">· ${esc(r.sheet)}, fila ${r.row}</span>`;o.appendChild(card)}
+    const lab=document.createElement('label');lab.className='f';lab.textContent=r.hdr;
+    const ta=document.createElement('textarea');ta.value=r.text;
+    const fit=()=>{ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px'};
+    ta.oninput=()=>{r.text=ta.value;fit()};
+    const cp=document.createElement('button');cp.textContent='Copiar';cp.style.marginTop='6px';
+    cp.onclick=async()=>{try{await navigator.clipboard.writeText(ta.value);cp.textContent='Copiado ✓'}catch(e){ta.select();cp.textContent='Selecciona y copia'}setTimeout(()=>cp.textContent='Copiar',1500)};
+    card.append(lab,ta,cp);setTimeout(fit,0);
+    if(r.aviso){const w=document.createElement('div');w.className='msg err';w.textContent='⚠ '+r.aviso;card.appendChild(w)}
+  });
+  $("dl").hidden=!S.results.length;
 }
-function save(name,blob){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function aoa(){return [S.grid.headers,...S.out]}
-$("dx").onclick=()=>{
-  const ws=XLSX.utils.aoa_to_sheet(aoa());
-  ws['!cols']=S.grid.headers.map((_,i)=>({wch:Math.min(60,Math.max(14,...aoa().map(r=>Math.min(60,String(r[i]).length))))}));
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,(S.sheetName||'Parrilla').slice(0,31));
-  save('parrilla-copies.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+$("dx").onclick=async()=>{
+  try{
+    const blob=await buildCopiesXlsx(S.results.filter(r=>r.text.trim()));
+    saveBlob(blob,S.brief.name.replace(/\.xlsx$/i,'')+'_copies.xlsx');
+    setMsg('m4','Copies descargados en un archivo nuevo. Tu brief no se modificó.');
+  }catch(e){setMsg('m4','No se pudo generar el archivo: '+(e.message||e),true)}
 };
-$("dc").onclick=()=>{
-  const csv=XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(aoa()));
-  save('parrilla-copies.csv',new Blob(['\ufeff'+csv],{type:'text/csv'}));
+$("dy").onclick=async()=>{
+  try{
+    const{blob,skipped}=await applyResults(S.brief.buf,S.results.filter(r=>r.text.trim()));
+    saveBlob(blob,S.brief.name.replace(/\.xlsx$/i,'')+'_redactado.xlsx');
+    setMsg('m4',skipped.length?`Descargado, pero no se pudieron escribir ${skipped.length} celdas.`:'Copia del brief con los copies escritos. El archivo original no se modificó.',!!skipped.length);
+  }catch(e){setMsg('m4','No se pudo generar el archivo: '+(e.message||e),true)}
 };
 </script>
 </body>
