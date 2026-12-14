@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Copy Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#eef1f5;--card:#fff;--ink:#14181f;--mute:#5d6673;--line:#d9dee6;--acc:#3a3fd8;--acc-ink:#fff;--soft:#eceeff;--ok:#1f7a4d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#11141a;--card:#1a1f28;--ink:#eceef2;--mute:#9aa3b2;--line:#2c3340;--acc:#8f94ff;--acc-ink:#10121a;--soft:#1f2240;--ok:#5fcf9a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:30px;letter-spacing:-.02em;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}
+.card.off{opacity:.45;pointer-events:none}
+.hd{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+.n{flex:none;width:26px;height:26px;border-radius:6px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-weight:700;font-size:13px}
+.card.done .n{background:var(--ok)}
+h2{margin:0;font-size:17px}
+.hint{color:var(--mute);font-size:13px;margin:0 0 12px}
+textarea,input[type=text],input[type=password],select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px}
+select{width:auto}
+textarea{min-height:90px;resize:vertical}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px 0 4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button,.file{font:inherit;font-weight:600;border-radius:6px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:wait}
+button:focus-visible,.file:focus-within,textarea:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.file input{display:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.warn{background:var(--soft);border:1px solid var(--acc);border-radius:6px;padding:10px 12px;margin-top:12px;font-size:14px}
+.warn ul{margin:4px 0 0;padding-left:18px}
+.msg{font-size:13px;color:var(--mute);margin-top:8px}
+.err{color:#d23b3b}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:6px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;min-width:120px}
+th{background:var(--bg);white-space:nowrap}
+td textarea{min-height:70px;border:0;background:transparent;padding:2px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Copy Studio</h1>
+<p class="sub">Del brief a la parrilla en cuatro pasos: lee, aprende tu estilo y entrega en el mismo formato.</p>
+
+<div class="warn" id="gate" hidden>
+<b>Esta herramienta está protegida.</b>
+<div class="row"><input type="password" id="key" placeholder="Clave de acceso" style="max-width:260px"><button class="p" id="keyok">Entrar</button></div>
+</div>
+
+<section class="card" id="s1">
+<div class="hd"><span class="n">1</span><h2>Brief</h2></div>
+<p class="hint">Pega el brief o sube un archivo (.docx, .txt, .md, .xlsx, .csv). La IA extrae lo indispensable y tú puedes corregirlo.</p>
+<textarea id="brief" placeholder="Pega aquí el brief…"></textarea>
+<div class="row"><label class="file">Subir brief<input type="file" id="fb" accept=".docx,.txt,.md,.xlsx,.xls,.csv"></label>
+<button class="p" id="b1">Analizar brief</button></div>
+<div class="msg" id="m1"></div>
+<div id="an" hidden></div>
+</section>
+
+<section class="card off" id="s2">
+<div class="hd"><span class="n">2</span><h2>Parrilla de referencia</h2></div>
+<p class="hint">Sube una parrilla anterior (.xlsx o .csv). La IA destila tono, estilo y estructura; la salida tendrá el mismo formato.</p>
+<div class="row" style="margin-top:0"><label class="file">Subir parrilla<input type="file" id="fg" accept=".xlsx,.xls,.csv"></label>
+<select id="sheet" hidden></select><button class="p" id="b2" disabled>Destilar estilo</button></div>
+<div class="msg" id="m2"></div>
+<div id="gp"></div>
+<label class="f" id="stl" hidden>Guía de estilo destilada (editable)</label>
+<textarea id="style" hidden style="min-height:170px"></textarea>
+</section>
+
+<section class="card off" id="s3">
+<div class="hd"><span class="n">3</span><h2>Reglas de redacción <span style="font-weight:400;color:var(--mute)">(opcional)</span></h2></div>
+<p class="hint">Manual de marca, palabras prohibidas, uso de emojis, legales, etc. Pega o sube un archivo (.docx, .txt, .md).</p>
+<textarea id="rules" placeholder="Ej. Tutear al público. Nunca usar signos de exclamación dobles. Incluir el disclaimer legal en correos…"></textarea>
+<div class="row"><label class="file">Subir reglas<input type="file" id="fr" accept=".docx,.txt,.md"></label></div>
+</section>
+
+<section class="card off" id="s4">
+<div class="hd"><span class="n">4</span><h2>Generar parrilla</h2></div>
+<p class="hint">Se redactan las piezas del brief con la estructura de tu parrilla de referencia.</p>
+<label class="f">Indicaciones adicionales (opcional)</label>
+<input type="text" id="extra" placeholder="Ej. Enfatiza la promoción del fin de semana">
+<div class="row"><button class="p" id="b4">Generar copies</button></div>
+<div class="msg" id="m4"></div>
+<div id="out"></div>
+<div class="row" id="dl" hidden><button class="p" id="dx">Descargar Excel</button><button id="dc">Descargar CSV</button></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const S={wb:null,sheetName:'',grid:null,out:null};
+let KEY=sessionStorage.getItem('cs_key')||'';
+const CHUNK=3; // líneas de piezas por llamada: respuestas cortas y cuota gratuita bajo control
+
+const FIELDS=[["marca","Marca"],["cliente","Cliente / anunciante"],["objetivo","Objetivo"],["publico","Público objetivo"],["requerimiento","Requerimiento"],["mensajes","Mensajes clave"],["tono","Tono sugerido"],["restricciones","Restricciones / legales"],["fechas","Fechas y entregables"],["kpis","KPIs"]];
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function busy(b,on,t){b.disabled=on;if(t)b.textContent=t}
+function setMsg(id,t,err){const m=$(id);m.textContent=t||'';m.className='msg'+(err?' err':'')}
+function fail(id,e){setMsg(id,(e&&e.message)||'Error desconocido',true)}
+function unlock(id){$(id).classList.remove('off')}
+function done(id){$(id).classList.add('done')}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+function parseJSON(t){
+  t=t.replace(/^```(?:json)?\s*|\s*```$/g,'').trim();
+  try{return JSON.parse(t)}catch(e){const m=t.match(/[\[{][\s\S]*[\]}]/);if(m){try{return JSON.parse(m[0])}catch(_){}}}
+  throw{message:'La IA devolvió un formato inválido. Inténtalo de nuevo.'};
+}
+async function ai(task,prompt,json,retry=1){
+  const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','x-app-key':KEY},body:JSON.stringify({task,prompt,json:!!json})});
+  const d=await r.json().catch(()=>({error:'Respuesta inválida del servidor'}));
+  if(r.status===401){$("gate").hidden=false;throw{message:'Ingresa la clave de acceso para continuar.'}}
+  if(r.status===429&&retry){await sleep(8000);return ai(task,prompt,json,retry-1)}
+  if(!r.ok)throw{message:d.error||('Error '+r.status)};
+  return json?parseJSON(d.text):d.text;
+}
+$("keyok").onclick=()=>{KEY=$("key").value;sessionStorage.setItem('cs_key',KEY);$("gate").hidden=true};
+
+async function fileText(f){
+  const ext=f.name.split('.').pop().toLowerCase();
+  if(ext==='docx'){const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});return r.value}
+  if(['xlsx','xls','csv'].includes(ext)){const wb=XLSX.read(await f.arrayBuffer());return wb.SheetNames.map(n=>'# '+n+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n\n')}
+  return await f.text();
+}
+function wire(inp,ta){$(inp).onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$(ta).value=await fileText(f)}catch(x){alert('No se pudo leer el archivo.')}}}
+wire('fb','brief');wire('fr','rules');
+
+// Paso 1
+$("b1").onclick=async()=>{
+  const t=$("brief").value.trim();if(!t){setMsg('m1','Pega o sube un brief primero.',true);return}
+  busy($("b1"),true,'Analizando…');setMsg('m1','Leyendo el brief…');
+  try{
+    const r=await ai('brief',`Eres un estratega de cuentas en una agencia de publicidad. Analiza este brief y extrae la información en JSON estricto, sin texto adicional. Todo en español. Si un dato no aparece, usa cadena vacía y agrégalo a "faltantes".
+Esquema: {"marca":"","cliente":"","objetivo":"","publico":"","requerimiento":"","mensajes":"","tono":"","restricciones":"","fechas":"","kpis":"","piezas":[{"canal":"","formato":"","cantidad":1,"descripcion":""}],"faltantes":["datos importantes que el brief no define"]}
+Las piezas son cada entregable de copy (posts, stories, push, correos, etc.).
+
+BRIEF:
+${t}`,true);
+    renderAnalysis(r);setMsg('m1','');done('s1');unlock('s2');
+  }catch(e){fail('m1',e)}
+  busy($("b1"),false,'Analizar brief');
+};
+function renderAnalysis(r){
+  const a=$("an");a.hidden=false;
+  let h='<div class="grid2">'+FIELDS.map(([k,l])=>`<div><label class="f">${l}</label><textarea data-k="${k}" style="min-height:60px">${esc(r[k])}</textarea></div>`).join('')+'</div>';
+  const pz=(r.piezas||[]).map(p=>[p.canal,p.formato,p.cantidad,p.descripcion].join(' | ')).join('\n');
+  h+=`<label class="f">Piezas a desarrollar (canal | formato | cantidad | descripción)</label><textarea id="piezas" style="min-height:120px">${esc(pz)}</textarea>`;
+  if(r.faltantes&&r.faltantes.length)h+=`<div class="warn"><b>Información que el brief no define:</b><ul>${r.faltantes.map(f=>'<li>'+esc(f)+'</li>').join('')}</ul></div>`;
+  a.innerHTML=h;
+}
+function getAnalysis(){
+  const o={};document.querySelectorAll('#an [data-k]').forEach(t=>o[t.dataset.k]=t.value);return o;
+}
+
+// Paso 2
+$("fg").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{S.wb=XLSX.read(await f.arrayBuffer());
+    const sel=$("sheet");sel.innerHTML=S.wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('');
+    sel.hidden=S.wb.SheetNames.length<2;sel.onchange=loadSheet;loadSheet();
+  }catch(x){setMsg('m2','No se pudo leer la parrilla.',true)}
+};
+function loadSheet(){
+  const name=$("sheet").value||S.wb.SheetNames[0];S.sheetName=name;
+  const rows=XLSX.utils.sheet_to_json(S.wb.Sheets[name],{header:1,defval:'',raw:false}).filter(r=>r.some(c=>String(c).trim()!==''));
+  if(rows.length<2){setMsg('m2','La hoja necesita encabezados y al menos una fila de ejemplo.',true);return}
+  const w=Math.max(...rows.map(r=>r.length));
+  const headers=rows[0].map((h,i)=>String(h||('Columna '+(i+1))));while(headers.length<w)headers.push('Columna '+(headers.length+1));
+  S.grid={headers,rows:rows.slice(1).map(r=>headers.map((_,i)=>String(r[i]??'')))};
+  $("gp").innerHTML=`<div class="tw"><table><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr>${S.grid.rows.slice(0,4).map(r=>'<tr>'+r.map(c=>'<td>'+esc(c.slice(0,140))+'</td>').join('')+'</tr>').join('')}</table></div>`;
+  setMsg('m2',`${S.grid.rows.length} filas · ${headers.length} columnas detectadas.`);$("b2").disabled=false;
+}
+// Compacta ejemplos para ahorrar tokens de la capa gratuita
+function samples(n){return S.grid.rows.slice(0,n).map(r=>JSON.stringify(r.map(c=>c.length>300?c.slice(0,300)+'…':c))).join('\n')}
+$("b2").onclick=async()=>{
+  if(!S.grid)return;
+  busy($("b2"),true,'Analizando…');setMsg('m2','Destilando estilo…');
+  try{
+    const t=await ai('style',`Eres director creativo. Analiza esta parrilla de contenidos anterior y redacta una guía de estilo breve y accionable (en español, texto plano con viñetas con guion, máximo 350 palabras) para que otro redactor pueda replicarla. Cubre: 1) Tono y voz, 2) Estilo (longitud típica por columna, emojis, hashtags, mayúsculas, puntuación, CTAs), 3) Estructura (qué contiene cada columna y cómo se rellenan las de formato, fecha o canal), 4) Patrones recurrentes y 2-3 frases tipo.
+Columnas: ${JSON.stringify(S.grid.headers)}
+Filas de ejemplo (arreglos en el orden de las columnas):
+${samples(15)}`,false);
+    $("style").value=t;$("style").hidden=false;$("stl").hidden=false;
+    setMsg('m2','');done('s2');unlock('s3');unlock('s4');
+  }catch(e){fail('m2',e)}
+  busy($("b2"),false,'Destilar estilo');
+};
+
+// Paso 4: genera por tandas para no truncar la salida ni exceder la cuota por minuto
+$("b4").onclick=async()=>{
+  if(!S.grid)return;
+  const lines=($("piezas")?$("piezas").value:'').split('\n').map(s=>s.trim()).filter(Boolean);
+  if(!lines.length){setMsg('m4','Define las piezas a desarrollar en el paso 1.',true);return}
+  const a=getAnalysis(),H=S.grid.headers,rows=[];
+  busy($("b4"),true,'Generando…');
+  const chunks=[];for(let i=0;i<lines.length;i+=CHUNK)chunks.push(lines.slice(i,i+CHUNK));
+  try{
+    for(let i=0;i<chunks.length;i++){
+      setMsg('m4',`Redactando tanda ${i+1} de ${chunks.length}…`);
+      const r=await ai('generate',`Eres copywriter senior en una agencia. Redacta los copies de las piezas indicadas siguiendo la guía de estilo, las reglas y el formato de la parrilla de referencia. Responde solo con JSON estricto: {"rows":[[...]]}, donde cada fila es un arreglo de cadenas con exactamente ${H.length} valores, en este orden de columnas: ${JSON.stringify(H)}.
+Respeta las convenciones de cada columna como en los ejemplos (formato de fechas, nombres de canal, etiquetas). Genera una fila por cada unidad de "cantidad" de cada pieza. No inventes datos legales ni promociones que el brief no mencione.
+
+BRIEF ANALIZADO:
+${JSON.stringify(a)}
+
+PIEZAS A REDACTAR EN ESTA TANDA (canal | formato | cantidad | descripción):
+${chunks[i].join('\n')}
+
+GUÍA DE ESTILO:
+${$("style").value}
+
+REGLAS DE REDACCIÓN (prioridad máxima):
+${$("rules").value||'Sin reglas adicionales.'}
+
+INDICACIONES EXTRA: ${$("extra").value||'ninguna'}
+
+EJEMPLOS DE LA PARRILLA ORIGINAL:
+${samples(4)}`,true);
+      (r.rows||[]).forEach(x=>rows.push(H.map((_,j)=>String(x[j]??''))));
+      S.out=rows;renderOut();
+    }
+    setMsg('m4',rows.length+' piezas generadas. Puedes editar cualquier celda antes de descargar.');done('s4');
+  }catch(e){
+    fail('m4',e);
+    if(rows.length)$("m4").textContent+=` Se conservaron ${rows.length} filas ya generadas.`;
+  }
+  busy($("b4"),false,'Generar de nuevo');
+};
+function renderOut(){
+  const o=$("out");o.innerHTML='<div class="tw"><table></table></div>';const t=o.querySelector('table');
+  t.innerHTML='<tr>'+S.grid.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>';
+  S.out.forEach((r,ri)=>{const tr=document.createElement('tr');
+    r.forEach((c,ci)=>{const td=document.createElement('td'),ta=document.createElement('textarea');ta.value=c;ta.oninput=()=>{S.out[ri][ci]=ta.value;ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};td.appendChild(ta);tr.appendChild(td)});
+    t.appendChild(tr)});
+  $("dl").hidden=false;
+  t.querySelectorAll('textarea').forEach(ta=>{ta.style.height=ta.scrollHeight+'px'});
+}
+function save(name,blob){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function aoa(){return [S.grid.headers,...S.out]}
+$("dx").onclick=()=>{
+  const ws=XLSX.utils.aoa_to_sheet(aoa());
+  ws['!cols']=S.grid.headers.map((_,i)=>({wch:Math.min(60,Math.max(14,...aoa().map(r=>Math.min(60,String(r[i]).length))))}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,(S.sheetName||'Parrilla').slice(0,31));
+  save('parrilla-copies.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+};
+$("dc").onclick=()=>{
+  const csv=XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(aoa()));
+  save('parrilla-copies.csv',new Blob(['\ufeff'+csv],{type:'text/csv'}));
+};
+</script>
+</body>
+</html>
