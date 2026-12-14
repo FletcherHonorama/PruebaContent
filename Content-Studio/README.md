@@ -11,19 +11,18 @@ Brief → estilo de parrilla → reglas → copies en el mismo formato. Sin depe
    - `APP_PASSWORD` (evita que terceros consuman tu cuota)
 4. Redespliega. Listo.
 
-## Cómo reparte el trabajo
+## Cómo funciona
 
-| Paso | Primero | Respaldo |
-|---|---|---|
-| Análisis del brief | Groq (rápido, entrada corta) | Gemini |
-| Estilo de la parrilla | Gemini (contexto largo) | Groq |
-| Generación de copies | Gemini | Groq |
+1. Subes el **brief** (la parrilla de la semana con las columnas del cliente llenas y las de copy vacías) y la **parrilla de referencia** (semana anterior ya redactada).
+2. La herramienta compara ambos archivos hoja por hoja: detecta la fila de encabezados, y toma como columnas a redactar las que están llenas en la referencia y vacías en el brief (por ejemplo "Copy in" y "Legal"). Omite filas con "PENDIENTE" y respeta las celdas que ya tienen contenido (puedes marcar "reescribir").
+3. La IA recibe ejemplos reales de la referencia (entrada → salida) para replicar tono y estructura línea por línea. No inventa cifras: si falta un dato escribe `[FALTA: dato]` y avisa.
+4. Obtienes los copies listos para copiar y un **archivo nuevo** (.xlsx) con una fila por pieza. Tu brief nunca se modifica. Opcionalmente puedes descargar una copia de la parrilla con el formato del brief y los copies escritos; la escritura se hace directo sobre el XML, así que formato, imágenes y comentarios quedan intactos.
 
-La generación se hace por tandas de 3 líneas de piezas para no truncar respuestas ni exceder los límites por minuto. Los ejemplos se compactan antes de enviarse para gastar menos tokens.
+Groq se usa como respaldo; Gemini es el principal para generar. La redacción va por tandas de 3 filas para cuidar la cuota gratuita.
 
 ## Cambiar modelos
 
-Los modelos gratuitos y sus límites cambian con frecuencia. Si un modelo se retira o falla, cambia `GROQ_MODEL` o `GEMINI_MODEL` en Vercel sin tocar código; revisa los vigentes en las consolas de cada proveedor.
+Los modelos gratuitos cambian con frecuencia. Groq se autoconfigura: si no defines `GROQ_MODEL`, el código elige un modelo activo de tu cuenta. Gemini usa `gemini-3.5-flash-lite` por defecto; si se retira, el error de Google indica el reemplazo y lo cambias con `GEMINI_MODEL` en Vercel, sin tocar código.
 
 ## Confidencialidad
 
